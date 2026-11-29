@@ -95,9 +95,24 @@ class BantuanPage extends StatelessWidget {
                 height: 50,
                 child: ElevatedButton.icon(
                   onPressed: () async {
-                    final uri = Uri.parse('https://wa.me/6285196995509');
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    // Coba buka WhatsApp app langsung dulu
+                    final waAppUri = Uri.parse('whatsapp://send?phone=6285196995509');
+                    final waWebUri = Uri.parse('https://wa.me/6285196995509');
+                    try {
+                      if (await canLaunchUrl(waAppUri)) {
+                        await launchUrl(waAppUri);
+                      } else {
+                        await launchUrl(
+                          waWebUri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      }
+                    } catch (_) {
+                      // Fallback: paksa buka via browser
+                      await launchUrl(
+                        waWebUri,
+                        mode: LaunchMode.externalApplication,
+                      );
                     }
                   },
                   icon: const Icon(Icons.headset_mic_rounded,

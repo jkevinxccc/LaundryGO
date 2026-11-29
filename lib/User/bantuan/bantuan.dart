@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../tentang/tentang.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class BantuanPage extends StatelessWidget {
   const BantuanPage({super.key});
@@ -89,17 +89,16 @@ class BantuanPage extends StatelessWidget {
 
               const SizedBox(height: 14),
 
-              // ===== Tombol Tentang Aplikasi =====
+              // ===== Tombol Hubungi Kami (WhatsApp) =====
               SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const TentangPage(),
-                      ),
-                    );
+                  onPressed: () async {
+                    final uri = Uri.parse('https://wa.me/6285196995509');
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
                   },
                   icon: const Icon(Icons.headset_mic_rounded,
                       color: Colors.black87, size: 22),

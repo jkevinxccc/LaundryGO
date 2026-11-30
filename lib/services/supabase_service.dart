@@ -305,6 +305,36 @@ class SupabaseService {
     return currentUser!;
   }
 
+  /// Memperbarui password akun Admin yang sedang login ke Supabase
+  static Future<void> updateAdminPassword(String newPassword) async {
+    final cleanPassword = newPassword.trim();
+    if (cleanPassword.isEmpty) {
+      throw Exception('Password baru tidak boleh kosong');
+    }
+
+    final user = currentUser;
+    if (user == null || user.role != 'Admin') {
+      throw Exception('Akun Admin belum login');
+    }
+
+    try {
+      if (user.id > 0) {
+        await client
+            .from('Admin')
+            .update({'pw_admin': cleanPassword})
+            .eq('id_admin', user.id);
+      } else {
+        await client
+            .from('Admin')
+            .update({'pw_admin': cleanPassword})
+            .eq('email_admin', user.email);
+      }
+    } catch (e) {
+      if (kDebugMode) print('Error updating admin password: $e');
+      throw Exception('Gagal mengubah password di database: $e');
+    }
+  }
+
   /// Logout akun
   static Future<void> logout() async {
     currentUser = null;

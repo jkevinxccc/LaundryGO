@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/supabase_service.dart';
 
 class GantiPasswordPage extends StatefulWidget {
   const GantiPasswordPage({super.key});
@@ -9,6 +10,8 @@ class GantiPasswordPage extends StatefulWidget {
 
 class _GantiPasswordPageState extends State<GantiPasswordPage> {
   final _passwordController = TextEditingController();
+  bool _obscureText = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -16,24 +19,48 @@ class _GantiPasswordPageState extends State<GantiPasswordPage> {
     super.dispose();
   }
 
-  void _gantiPassword() {
+  Future<void> _gantiPassword() async {
     final password = _passwordController.text.trim();
     if (password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password tidak boleh kosong')),
+        const SnackBar(
+          content: Text('Password tidak boleh kosong'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
       return;
     }
-    // TODO: proses ganti password (API / Firebase, dll)
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password berhasil diganti')),
-    );
+
+    setState(() => _isLoading = true);
+    try {
+      await SupabaseService.updateAdminPassword(password);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password berhasil diganti!'),
+          backgroundColor: Color(0xFFDC9560),
+        ),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal mengganti password: ${e.toString().replaceAll('Exception: ', '')}',
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color(0xFFB2CDE3),
+      backgroundColor: const Color(0xFFB2CDE3),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -81,23 +108,35 @@ class _GantiPasswordPageState extends State<GantiPasswordPage> {
 
               // Input password
               Material(
-                color: Color(0xFFFFF4D1),
+                color: const Color(0xFFFFF4D1),
                 elevation: 1,
                 borderRadius: BorderRadius.circular(6),
                 child: TextField(
                   controller: _passwordController,
-                  obscureText: true,
+                  obscureText: _obscureText,
                   style: const TextStyle(fontSize: 13),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Password',
-                    hintStyle: TextStyle(
+                    hintStyle: const TextStyle(
                       fontSize: 13,
                       color: Color(0xFF111111),
                     ),
-                    prefixIcon: Icon(Icons.lock_outline,
+                    prefixIcon: const Icon(Icons.lock_outline,
                         size: 22, color: Color(0xFF111111)),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureText
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 20,
+                        color: const Color(0xFF111111),
+                      ),
+                      onPressed: () {
+                        setState(() => _obscureText = !_obscureText);
+                      },
+                    ),
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),
@@ -108,20 +147,29 @@ class _GantiPasswordPageState extends State<GantiPasswordPage> {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton.icon(
-                  onPressed: _gantiPassword,
+                  onPressed: _isLoading ? null : _gantiPassword,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Color(0xFFDC9560),
-                    foregroundColor: Color(0xFF111111),
+                    backgroundColor: const Color(0xFFDC9560),
+                    foregroundColor: const Color(0xFF111111),
                     elevation: 4,
                     shadowColor: Colors.black54,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(6),
                     ),
                   ),
-                  icon: const Icon(Icons.password, size: 22),
-                  label: const Text(
-                    'Ganti Password',
-                    style: TextStyle(
+                  icon: _isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF111111),
+                          ),
+                        )
+                      : const Icon(Icons.password, size: 22),
+                  label: Text(
+                    _isLoading ? 'Menyimpan...' : 'Ganti Password',
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),

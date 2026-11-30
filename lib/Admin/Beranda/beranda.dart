@@ -4,6 +4,7 @@ import '../Listorder/pesanan.dart';
 import '../Riwayat/riwayat.dart';
 import '../Profile/profile.dart';
 import '../Detail/detail_pesanan.dart';
+import 'pendapatan_page.dart';
 import '../../services/supabase_service.dart';
 
 // ================== WARNA SESUAI FIGMA ==================
@@ -268,6 +269,16 @@ class _DashboardAdminPageState extends State<DashboardAdminPage> {
                     title: 'Total Pendapatan',
                     value: _formatRupiah(_stats['totalPendapatan'] as int? ?? 0),
                     icon: Icons.payments_outlined,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PendapatanPage(
+                            initialTotalPendapatan:
+                                _stats['totalPendapatan'] as int? ?? 0,
+                          ),
+                        ),
+                      );
+                    },
                   ),
 
                   const SizedBox(height: 24),
@@ -437,12 +448,21 @@ class _StatCard extends StatelessWidget {
   final String title;
   final String value;
   final IconData? icon;
+  final VoidCallback? onTap;
 
-  const _StatCard({required this.title, required this.value, this.icon});
+  const _StatCard({
+    required this.title,
+    required this.value,
+    this.icon,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
@@ -487,6 +507,7 @@ class _StatCard extends StatelessWidget {
           if (icon != null) Icon(icon, size: 44, color: Colors.black87),
         ],
       ),
-    );
+    ),
+  );
   }
 }

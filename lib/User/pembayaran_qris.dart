@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'cart_state.dart';
-import '../services/supabase_service.dart';
-import 'dashboard.dart';
+import 'bukti_pembayaran.dart';
 
 class PembayaranQrisPage extends StatefulWidget {
   const PembayaranQrisPage({super.key});
@@ -19,11 +18,7 @@ class _PembayaranQrisPageState extends State<PembayaranQrisPage> {
   static const Color kSage = Color(0xFF97A87A);
   static const Color kCream = Color(0xFFFDF4D2);
 
-  bool _isProcessing = false;
-
-  void _handleConfirmPayment() async {
-    if (_isProcessing) return;
-
+  void _handleConfirmPayment() {
     if (_cart.cartItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -50,56 +45,16 @@ class _PembayaranQrisPageState extends State<PembayaranQrisPage> {
       };
     }).toList();
 
-    setState(() => _isProcessing = true);
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(
-        child: CircularProgressIndicator(color: kOrange),
+    // Navigasi ke halaman unggah bukti pembayaran
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BuktiPembayaranPage(
+          items: itemsToSave,
+          metodePembayaran: 'Qris',
+          totalHarga: _cart.totalPrice,
+        ),
       ),
     );
-
-    try {
-      await SupabaseService.buatPesanan(
-        items: itemsToSave,
-        metodePembayaran: 'Qris',
-      );
-
-      if (!mounted) return;
-      Navigator.of(context).pop(); // Tutup loading dialog
-
-      // Clear cart setelah pembayaran berhasil
-      _cart.clearCart();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pembayaran QRIS berhasil! Pesanan Anda telah dibuat.'),
-          backgroundColor: Color(0xFF2DBC9E),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-
-      // Alihkan langsung ke halaman pesanan (tab Pesanan di MainPage)
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => const MainPage(initialIndex: 1),
-        ),
-        (route) => false,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      Navigator.of(context).pop(); // Tutup loading dialog
-      setState(() => _isProcessing = false);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal membuat pesanan: ${e.toString().replaceAll('Exception: ', '')}'),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
   }
 
   @override
@@ -224,7 +179,7 @@ class _PembayaranQrisPageState extends State<PembayaranQrisPage> {
                       width: double.infinity,
                       height: 42,
                       child: ElevatedButton(
-                        onPressed: _isProcessing ? null : _handleConfirmPayment,
+                        onPressed: _handleConfirmPayment,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: kOrange,
                           disabledBackgroundColor: kOrange.withValues(alpha: 0.5),

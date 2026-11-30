@@ -650,6 +650,7 @@ class SupabaseService {
           'service': serviceSummary,
           'price': row['total_harga'] as int? ?? 0,
           'date': formattedDate,
+          'raw_date': rawDate,
           'status': rawStatus,
           'raw_status': rawStatus,
           'payment_method': (row['id_payment'] == 2) ? 'QRIS' : 'Cash',
@@ -676,6 +677,30 @@ class SupabaseService {
       default:
         return Icons.local_laundry_service_outlined;
     }
+  }
+
+  /// Upload bukti pembayaran ke Supabase Storage bucket 'bukti-pembayaran'
+  /// Returns public URL of the uploaded image
+  static Future<String> uploadBuktiPembayaran(
+      Uint8List imageBytes, String fileExt, int idPesanan) async {
+    final cleanExt =
+        fileExt.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+    final validExt = cleanExt.isEmpty ? 'jpg' : cleanExt;
+    final mimeType = (validExt == 'png' || validExt == 'webp')
+        ? 'image/$validExt'
+        : 'image/jpeg';
+
+    final fileName =
+        'bukti_${idPesanan}_${DateTime.now().millisecondsSinceEpoch}.$validExt';
+
+    await client.storage.from('bukti-pembayaran').uploadBinary(
+        fileName, imageBytes,
+        fileOptions: FileOptions(contentType: mimeType));
+
+    final publicUrl =
+        client.storage.from('bukti-pembayaran').getPublicUrl(fileName);
+
+    return publicUrl;
   }
 
   /// Mengambil data statistik untuk Dashboard Admin

@@ -511,6 +511,55 @@ class SupabaseService {
         .eq('id_pesanan', idPesanan);
   }
 
+  /// Mengambil seluruh data pelanggan dari tabel Pelanggan di Supabase
+  static Future<List<Map<String, dynamic>>> getAllPelanggan() async {
+    try {
+      final List<dynamic> rows = await client
+          .from('Pelanggan')
+          .select()
+          .order('id_pelanggan', ascending: true);
+
+      return rows.map<Map<String, dynamic>>((raw) {
+        final pel = Map<String, dynamic>.from(raw as Map);
+        final email = pel['email_user']?.toString().trim() ?? '';
+        final noTelp = pel['no_telp']?.toString().trim() ?? '';
+        final alamat = pel['alamat']?.toString().trim() ?? '';
+
+        return {
+          'id_pelanggan': pel['id_pelanggan'],
+          'username': _resolvePelangganName(pel),
+          'email': email.isNotEmpty ? email : '-',
+          'no_telp': noTelp.isNotEmpty ? noTelp : '-',
+          'alamat': alamat.isNotEmpty ? alamat : '-',
+        };
+      }).toList();
+    } catch (e) {
+      if (kDebugMode) print('Error fetching Pelanggan: $e');
+      rethrow;
+    }
+  }
+
+  static String _resolvePelangganName(Map<String, dynamic>? pel) {
+    if (pel == null) return 'User';
+    final uName = pel['username']?.toString().trim();
+    final pName = pel['nama_pelanggan']?.toString().trim();
+    final email = pel['email_user']?.toString().trim() ?? '';
+
+    if (uName != null && uName.isNotEmpty) {
+      return uName;
+    }
+    if (pName != null && pName.isNotEmpty) {
+      return pName;
+    }
+    if (email.isNotEmpty) {
+      final base = email.contains('@') ? email.split('@').first : email;
+      if (base.isNotEmpty) {
+        return base[0].toUpperCase() + base.substring(1);
+      }
+    }
+    return 'User';
+  }
+
   /// Mengambil data lengkap pesanan untuk Admin (beserta info Pelanggan & Layanan)
   static Future<List<Map<String, dynamic>>> getAdminOrders() async {
     try {
@@ -542,25 +591,7 @@ class SupabaseService {
         final int idPesanan = row['id_pesanan'] as int;
         final int idPelanggan = row['id_pelanggan'] as int? ?? 0;
         final pel = pelangganMap[idPelanggan];
-
-        // Format username pelanggan
-        String customerName = 'User';
-        if (pel != null) {
-          final uName = pel['username']?.toString().trim();
-          final pName = pel['nama_pelanggan']?.toString().trim();
-          final email = pel['email_user']?.toString().trim() ?? '';
-
-          if (uName != null && uName.isNotEmpty) {
-            customerName = uName;
-          } else if (pName != null && pName.isNotEmpty) {
-            customerName = pName;
-          } else if (email.isNotEmpty) {
-            final base = email.contains('@') ? email.split('@').first : email;
-            customerName = base.isNotEmpty
-                ? base[0].toUpperCase() + base.substring(1)
-                : 'User';
-          }
-        }
+        final String customerName = _resolvePelangganName(pel);
 
         // Format tanggal
         final rawDate = row['tanggal_order']?.toString() ?? '';

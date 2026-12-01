@@ -4,6 +4,7 @@ import '../Listorder/pesanan.dart';
 import '../Riwayat/riwayat.dart';
 import '../Profile/profile.dart';
 import '../Detail/detail_pesanan.dart';
+import 'pelanggan_page.dart';
 import 'pendapatan_page.dart';
 import '../../services/supabase_service.dart';
 
@@ -33,12 +34,20 @@ class _AdminMainPageState extends State<AdminMainPage> {
     _index = widget.initialIndex;
   }
 
+  void _navigateToTab(int targetIndex) {
+    setState(() {
+      if (_index != targetIndex) _refreshCounter++;
+      _index = targetIndex;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
       DashboardAdminPage(
         key: ValueKey('dash_$_refreshCounter'),
-        onNavigateToListOrder: () => setState(() => _index = 1),
+        onNavigateToListOrder: () => _navigateToTab(1),
+        onNavigateToRiwayat: () => _navigateToTab(2),
       ),
       PesananPage(key: ValueKey('list_$_refreshCounter')),
       RiwayatPage(key: ValueKey('hist_$_refreshCounter')),
@@ -77,12 +86,7 @@ class _AdminMainPageState extends State<AdminMainPage> {
     final Color itemColor = isSelected ? kOrange : Colors.white;
 
     return InkWell(
-      onTap: () {
-        setState(() {
-          if (_index != i) _refreshCounter++;
-          _index = i;
-        });
-      },
+      onTap: () => _navigateToTab(i),
       borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -109,8 +113,13 @@ class _AdminMainPageState extends State<AdminMainPage> {
 // ================== SCREEN 1: DASHBOARD ADMIN ==================
 class DashboardAdminPage extends StatefulWidget {
   final VoidCallback? onNavigateToListOrder;
+  final VoidCallback? onNavigateToRiwayat;
 
-  const DashboardAdminPage({super.key, this.onNavigateToListOrder});
+  const DashboardAdminPage({
+    super.key,
+    this.onNavigateToListOrder,
+    this.onNavigateToRiwayat,
+  });
 
   @override
   State<DashboardAdminPage> createState() => _DashboardAdminPageState();
@@ -236,49 +245,62 @@ class _DashboardAdminPageState extends State<DashboardAdminPage> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ===== Total Pemesanan & Total Selesai =====
+                  // ===== Grid 4 Kotak: Total Pemesanan, Total Selesai, Total Pelanggan, Total Pendapatan =====
                   Row(
                     children: [
                       Expanded(
                         child: _StatCard(
                           title: 'Total Pemesanan',
                           value: '${_stats['totalPemesanan']} Pesanan',
+                          onTap: widget.onNavigateToListOrder,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: _StatCard(
                           title: 'Total Selesai',
                           value: '${_stats['totalSelesai']} Pesanan',
+                          onTap: widget.onNavigateToRiwayat,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-
-                  // ===== Total Pelanggan =====
-                  _StatCard(
-                    title: 'Total Pelanggan',
-                    value: '${_stats['totalPelanggan']} Pelanggan',
-                    icon: Icons.groups_outlined,
-                  ),
-                  const SizedBox(height: 12),
-
-                  // ===== Total Pendapatan =====
-                  _StatCard(
-                    title: 'Total Pendapatan',
-                    value: _formatRupiah(_stats['totalPendapatan'] as int? ?? 0),
-                    icon: Icons.payments_outlined,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => PendapatanPage(
-                            initialTotalPendapatan:
-                                _stats['totalPendapatan'] as int? ?? 0,
-                          ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatCard(
+                          title: 'Total Pelanggan',
+                          value: '${_stats['totalPelanggan']} Pelanggan',
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const PelangganPage(),
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _StatCard(
+                          title: 'Total Pendapatan',
+                          value: _formatRupiah(
+                            _stats['totalPendapatan'] as int? ?? 0,
+                          ),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => PendapatanPage(
+                                  initialTotalPendapatan:
+                                      _stats['totalPendapatan'] as int? ?? 0,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
 
                   const SizedBox(height: 24),
@@ -447,13 +469,11 @@ class _DashboardAdminPageState extends State<DashboardAdminPage> {
 class _StatCard extends StatelessWidget {
   final String title;
   final String value;
-  final IconData? icon;
   final VoidCallback? onTap;
 
   const _StatCard({
     required this.title,
     required this.value,
-    this.icon,
     this.onTap,
   });
 
@@ -463,51 +483,45 @@ class _StatCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: BoxDecoration(
-        color: kCream,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: kOrange, width: 1.5),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Text(
-                    value,
-                    style: const TextStyle(fontSize: 12, color: Colors.black87),
-                  ),
-                ),
-              ],
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+        decoration: BoxDecoration(
+          color: kCream,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: kOrange, width: 1.5),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 4,
+              offset: Offset(0, 2),
             ),
-          ),
-          if (icon != null) Icon(icon, size: 44, color: Colors.black87),
-        ],
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Colors.black87),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
   }
 }

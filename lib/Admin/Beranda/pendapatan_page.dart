@@ -20,11 +20,12 @@ class PendapatanPage extends StatefulWidget {
 }
 
 class _PendapatanPageState extends State<PendapatanPage> {
-  // Mode filter/sort waktu: 'minggu' atau 'bulan'
-  String _selectedFilter = 'minggu'; // default sesuai gambar
+  // Mode filter/sort waktu: 'hari', 'minggu', atau 'bulan'
+  String _selectedFilter = 'hari';
   bool _isLoading = true;
 
   int _totalPendapatan = 0;
+  int _pendapatanHariIni = 0;
   int _pendapatanMingguIni = 0;
   int _pendapatanBulanIni = 0;
 
@@ -42,10 +43,13 @@ class _PendapatanPageState extends State<PendapatanPage> {
       final orders = await SupabaseService.getAdminOrders();
 
       final now = DateTime.now();
+      // Awal & akhir hari ini (00:00:00 s/d besok 00:00:00)
+      final startOfDay = DateTime(now.year, now.month, now.day);
+      final endOfDay = startOfDay.add(const Duration(days: 1));
+
       // Awal minggu ini (Senin jam 00:00:00)
-      final startOfWeek = DateTime(now.year, now.month, now.day)
-          .subtract(Duration(days: now.weekday - 1));
-      // Akhir minggu ini (Minggu jam 23:59:59)
+      final startOfWeek = startOfDay.subtract(Duration(days: now.weekday - 1));
+      // Akhir minggu ini (Senin minggu depan jam 00:00:00)
       final endOfWeek = startOfWeek.add(const Duration(days: 7));
 
       // Awal bulan ini (Tanggal 1 jam 00:00:00)
@@ -54,6 +58,7 @@ class _PendapatanPageState extends State<PendapatanPage> {
       final endOfMonth = DateTime(now.year, now.month + 1, 1);
 
       int totalAcc = 0;
+      int hariAcc = 0;
       int mingguAcc = 0;
       int bulanAcc = 0;
 
@@ -70,8 +75,11 @@ class _PendapatanPageState extends State<PendapatanPage> {
           } catch (_) {}
         }
 
-        // Jika parse gagal, coba regex sederhana
         if (orderDate != null) {
+          // Cek hari ini
+          if (!orderDate.isBefore(startOfDay) && orderDate.isBefore(endOfDay)) {
+            hariAcc += price;
+          }
           // Cek minggu ini
           if (!orderDate.isBefore(startOfWeek) && orderDate.isBefore(endOfWeek)) {
             mingguAcc += price;
@@ -82,6 +90,7 @@ class _PendapatanPageState extends State<PendapatanPage> {
           }
         } else {
           // Jika pesanan tidak memiliki tanggal valid, masukkan ke periode berjalan
+          hariAcc += price;
           mingguAcc += price;
           bulanAcc += price;
         }
@@ -90,6 +99,7 @@ class _PendapatanPageState extends State<PendapatanPage> {
       if (mounted) {
         setState(() {
           _totalPendapatan = totalAcc > 0 ? totalAcc : widget.initialTotalPendapatan;
+          _pendapatanHariIni = hariAcc;
           _pendapatanMingguIni = mingguAcc;
           _pendapatanBulanIni = bulanAcc;
           _isLoading = false;
@@ -110,11 +120,37 @@ class _PendapatanPageState extends State<PendapatanPage> {
     return 'Rp $s';
   }
 
+  Widget _buildFilterTab(String value, String label) {
+    final isSelected = _selectedFilter == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedFilter = value),
+        child: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? kPillActive : kPillInactive,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              color: isSelected ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isMinggu = _selectedFilter == 'minggu';
-    final nilaiPeriode = isMinggu ? _pendapatanMingguIni : _pendapatanBulanIni;
-    final judulPeriode = isMinggu ? 'Pendapatan Minggu ini' : 'Pendapatan Bulan ini';
+    final (judulPeriode, nilaiPeriode) = switch (_selectedFilter) {
+      'hari' => ('Pendapatan Hari ini', _pendapatanHariIni),
+      'bulan' => ('Pendapatan Bulan ini', _pendapatanBulanIni),
+      _ => ('Pendapatan Minggu ini', _pendapatanMingguIni),
+    };
 
     return Scaffold(
       backgroundColor: kBg,
@@ -197,10 +233,10 @@ class _PendapatanPageState extends State<PendapatanPage> {
               ),
               const SizedBox(height: 20),
 
-              // ===== Filter / Sort Toggle (Minggu | Bulan) =====
+              // ===== Filter / Sort Toggle (Hari | Minggu | Bulan) =====
               Center(
                 child: Container(
-                  width: 220,
+                  width: 280,
                   height: 38,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
@@ -217,48 +253,9 @@ class _PendapatanPageState extends State<PendapatanPage> {
                   ),
                   child: Row(
                     children: [
-                      // Tab Minggu
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _selectedFilter = 'minggu'),
-                          child: Container(
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: isMinggu ? kPillActive : kPillInactive,
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Text(
-                              'Minggu',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: isMinggu ? FontWeight.bold : FontWeight.w500,
-                                color: isMinggu ? Colors.white : Colors.black87,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Tab Bulan
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _selectedFilter = 'bulan'),
-                          child: Container(
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: !isMinggu ? kPillActive : kPillInactive,
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Text(
-                              'Bulan',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: !isMinggu ? FontWeight.bold : FontWeight.w500,
-                                color: !isMinggu ? Colors.white : Colors.black87,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildFilterTab('hari', 'Hari'),
+                      _buildFilterTab('minggu', 'Minggu'),
+                      _buildFilterTab('bulan', 'Bulan'),
                     ],
                   ),
                 ),

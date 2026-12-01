@@ -41,18 +41,10 @@ class _BuktiPembayaranPageState extends State<BuktiPembayaranPage> {
     if (picked == null) return;
 
     final bytes = await picked.readAsBytes();
-
-    // Dapatkan ekstensi dari picked.name / mimeType (kompatibel Web, Android, iOS)
-    String ext = 'jpg';
-    if (picked.name.contains('.')) {
-      ext = picked.name.split('.').last.toLowerCase();
-    } else if (picked.mimeType != null && picked.mimeType!.contains('/')) {
-      ext = picked.mimeType!.split('/').last.toLowerCase();
-    }
-    if (ext == 'jpeg') ext = 'jpg';
-    if (!['jpg', 'png', 'webp'].contains(ext)) {
-      ext = 'jpg';
-    }
+    final ext = SupabaseService.extractImageExtension(
+      fileName: picked.name,
+      mimeType: picked.mimeType,
+    );
 
     setState(() {
       _imageBytes = bytes;

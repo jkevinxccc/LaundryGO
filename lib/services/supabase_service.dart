@@ -31,6 +31,10 @@ class SupabaseService {
   static bool _initialized = false;
   static UserModel? currentUser;
 
+  /// Nama bucket Supabase Storage untuk foto profil Users dan Admin
+  static const String profileBucket = 'foto-profile';
+  static final Map<String, Uint8List> _profileImageCache = {};
+
   /// Mengambil instance SupabaseClient
   static SupabaseClient get client => Supabase.instance.client;
 
@@ -338,6 +342,7 @@ class SupabaseService {
   /// Logout akun
   static Future<void> logout() async {
     currentUser = null;
+    _profileImageCache.clear();
     try {
       await client.auth.signOut();
     } catch (_) {}
@@ -679,23 +684,136 @@ class SupabaseService {
     }
   }
 
+  /// Ekstrak ekstensi gambar yang aman dari nama file atau MIME type (Web & Mobile)
+  static String extractImageExtension({String? fileName, String? mimeType}) {
+    String ext = 'jpg';
+    if (fileName != null && fileName.contains('.')) {
+      ext = fileName.split('.').last.toLowerCase();
+    } else if (mimeType != null && mimeType.contains('/')) {
+      ext = mimeType.split('/').last.toLowerCase();
+    }
+    if (ext == 'jpeg') ext = 'jpg';
+    if (!['jpg', 'png', 'webp'].contains(ext)) {
+      ext = 'jpg';
+    }
+    return ext;
+  }
+
+  static ({String ext, String mimeType}) _normalizeImageFormat(String fileExt) {
+    final cleanExt =
+        fileExt.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+    final validExt =
+        (cleanExt == 'jpeg' || cleanExt.isEmpty) ? 'jpg' : cleanExt;
+    final mimeType = (validExt == 'png' || validExt == 'webp')
+        ? 'image/$validExt'
+        : 'image/jpeg';
+    return (ext: validExt, mimeType: mimeType);
+  }
+
+  static String _profileFolderForUser(UserModel user) {
+    final roleFolder =
+        user.role.trim().toLowerCase() == 'admin' ? 'admin' : 'users';
+    return '$roleFolder/${user.id}';
+  }
+
+  static String _profileCacheKey(UserModel user) => '${user.role}_${user.id}';
+
+  /// Upload foto profil Users atau Admin ke bucket Supabase Storage `foto-profile`.
+  /// Disimpan di subfolder `users/<id>/` atau `admin/<id>/`.
+  static Future<String> uploadCurrentProfileImage(
+    Uint8List imageBytes,
+    String fileExt,
+  ) async {
+    final user = currentUser;
+    if (user == null) {
+      throw Exception('User belum login');
+    }
+    if (imageBytes.isEmpty) {
+      throw Exception('File foto yang dipilih kosong');
+    }
+
+    final fmt = _normalizeImageFormat(fileExt);
+    final folderPath = _profileFolderForUser(user);
+    final fileName =
+        'profile_${DateTime.now().millisecondsSinceEpoch}.${fmt.ext}';
+    final fullPath = '$folderPath/$fileName';
+
+    await client.storage.from(profileBucket).uploadBinary(
+          fullPath,
+          imageBytes,
+          fileOptions: FileOptions(contentType: fmt.mimeType, upsert: true),
+        );
+
+    _profileImageCache[_profileCacheKey(user)] = imageBytes;
+
+    // Hapus foto profil lama agar penyimpanan per akun tetap bersih
+    try {
+      final existing =
+          await client.storage.from(profileBucket).list(path: folderPath);
+      final oldPaths = existing
+          .where((f) =>
+              f.id != null &&
+              f.name.isNotEmpty &&
+              f.name != fileName &&
+              f.name != '.emptyFolderPlaceholder')
+          .map((f) => '$folderPath/${f.name}')
+          .toList();
+      if (oldPaths.isNotEmpty) {
+        await client.storage.from(profileBucket).remove(oldPaths);
+      }
+    } catch (_) {}
+
+    return client.storage.from(profileBucket).getPublicUrl(fullPath);
+  }
+
+  /// Mengambil foto profil Users/Admin yang sedang login dari bucket 'foto-profile'.
+  /// Mengembalikan null jika belum ada foto yang diunggah.
+  static Future<Uint8List?> loadCurrentProfileImage() async {
+    final user = currentUser;
+    if (user == null) return null;
+
+    final cacheKey = _profileCacheKey(user);
+    if (_profileImageCache.containsKey(cacheKey)) {
+      return _profileImageCache[cacheKey];
+    }
+
+    final folderPath = _profileFolderForUser(user);
+    final files =
+        await client.storage.from(profileBucket).list(path: folderPath);
+
+    final validFiles = files
+        .where((f) =>
+            f.id != null &&
+            f.name.isNotEmpty &&
+            f.name != '.emptyFolderPlaceholder')
+        .toList();
+
+    if (validFiles.isEmpty) return null;
+
+    // Pilih file terbaru berdasarkan timestamp pada nama file
+    validFiles.sort((a, b) => b.name.compareTo(a.name));
+    final latestFile = validFiles.first;
+
+    final bytes = await client.storage
+        .from(profileBucket)
+        .download('$folderPath/${latestFile.name}');
+
+    _profileImageCache[cacheKey] = bytes;
+    return bytes;
+  }
+
   /// Upload bukti pembayaran ke Supabase Storage bucket 'bukti-pembayaran'
   /// Returns public URL of the uploaded image
   static Future<String> uploadBuktiPembayaran(
       Uint8List imageBytes, String fileExt, int idPesanan) async {
-    final cleanExt =
-        fileExt.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
-    final validExt = cleanExt.isEmpty ? 'jpg' : cleanExt;
-    final mimeType = (validExt == 'png' || validExt == 'webp')
-        ? 'image/$validExt'
-        : 'image/jpeg';
+    final fmt = _normalizeImageFormat(fileExt);
 
     final fileName =
-        'bukti_${idPesanan}_${DateTime.now().millisecondsSinceEpoch}.$validExt';
+        'bukti_${idPesanan}_${DateTime.now().millisecondsSinceEpoch}.${fmt.ext}';
 
     await client.storage.from('bukti-pembayaran').uploadBinary(
         fileName, imageBytes,
-        fileOptions: FileOptions(contentType: mimeType));
+        fileOptions: FileOptions(contentType: fmt.mimeType));
 
     final publicUrl =
         client.storage.from('bukti-pembayaran').getPublicUrl(fileName);

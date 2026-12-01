@@ -1,9 +1,7 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'pesan_layanan.dart';
 
 import '../services/supabase_service.dart';
@@ -1575,23 +1573,14 @@ class _ProfilePageState extends State<ProfilePage> {
     _statsFuture = SupabaseService.getUserOrderStats();
   }
 
-  String get _profileImageKey {
-    final userId = SupabaseService.currentUser?.id ?? 'default';
-    return 'user_profile_image_$userId';
-  }
-
   Future<void> _loadProfileImage() async {
     try {
-      final preferences = await SharedPreferences.getInstance();
-      final encodedImage = preferences.getString(_profileImageKey);
-      if (encodedImage != null && mounted) {
-        setState(() => _profileImage = base64Decode(encodedImage));
+      final imageBytes = await SupabaseService.loadCurrentProfileImage();
+      if (imageBytes != null && mounted) {
+        setState(() => _profileImage = imageBytes);
       }
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat foto profil: $error')),
-      );
+    } catch (_) {
+      // Abaikan saat load awal jika bucket belum dibuat atau foto belum ada
     }
   }
 
@@ -1613,21 +1602,30 @@ class _ProfilePageState extends State<ProfilePage> {
         throw StateError('File foto yang dipilih kosong');
       }
 
-      final preferences = await SharedPreferences.getInstance();
-      final saved = await preferences.setString(
-        _profileImageKey,
-        base64Encode(imageBytes),
+      final ext = SupabaseService.extractImageExtension(
+        fileName: selectedImage.name,
+        mimeType: selectedImage.mimeType,
       );
-      if (!saved) {
-        throw StateError('Foto profil tidak dapat disimpan di perangkat ini');
-      }
+
+      await SupabaseService.uploadCurrentProfileImage(imageBytes, ext);
 
       if (!mounted) return;
       setState(() => _profileImage = imageBytes);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto profil berhasil disimpan ke Supabase'),
+          backgroundColor: Color(0xFF2DBC9E),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memilih foto profil: $error')),
+        SnackBar(
+          content: Text('Gagal mengunggah foto profil: $error'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     } finally {
       if (mounted) setState(() => _isPickingImage = false);
@@ -1870,8 +1868,13 @@ class _ProfilePageState extends State<ProfilePage> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton.icon(
-              onPressed: () {
-                Navigator.of(context).pushReplacementNamed('/login');
+              onPressed: () async {
+                await SupabaseService.logout();
+                if (context.mounted) {
+                  Navigator.of(
+                    context,
+                  ).pushNamedAndRemoveUntil('/login', (route) => false);
+                }
               },
               icon: const Icon(
                 Icons.logout_rounded,
